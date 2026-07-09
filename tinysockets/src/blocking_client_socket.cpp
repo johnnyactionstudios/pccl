@@ -103,8 +103,10 @@ bool tinysockets::BlockingIOSocket::establishConnection() {
 }
 
 bool tinysockets::BlockingIOSocket::enableReceiveTimout(const int seconds) const {
-    // TODO: RE-ENABLE AFTER DEBUGGING
-    /*timeval tv{};
+    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): upstream stubbed this
+    // out ("TODO: RE-ENABLE AFTER DEBUGGING") and never called it, so every
+    // blocking read was unbounded. Restored verbatim; callers opt in.
+    timeval tv{};
     tv.tv_sec = seconds;
     tv.tv_usec = 0;
     if (setsockoptvp(socket_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) < 0) [[unlikely]] {
@@ -112,7 +114,6 @@ bool tinysockets::BlockingIOSocket::enableReceiveTimout(const int seconds) const
         closesocket(socket_fd);
         return false;
     }
-    return true;*/
     return true;
 }
 

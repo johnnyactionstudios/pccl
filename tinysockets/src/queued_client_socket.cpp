@@ -1,9 +1,25 @@
 #include <ccoip_utils.hpp>
 #include <win_sock_bridge.h>
 
+#include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring> // for std::strerror
 #include "tinysockets.hpp"
+
+// gpu-network fork (GPU-16, docs/DEVIATIONS.md): upstream waits on the
+// master's response with no bound, so a master that is alive but wedged
+// (observed under churn: topology re-plan stuck on a lost peer) blocks
+// every consumer forever. Bounded waits surface as a failed poll -> the
+// existing error paths -> retryable client error. 0 disables (upstream
+// behavior).
+static std::chrono::seconds queued_socket_wait_timeout() {
+    static const auto timeout = [] {
+        const char *env = std::getenv("CCOIP_QUEUED_SOCKET_WAIT_TIMEOUT_SECONDS");
+        return std::chrono::seconds(env ? std::strtol(env, nullptr, 10) : 150);
+    }();
+    return timeout;
+}
 
 static bool configure_socket_fd(const int socket_fd) {
     constexpr int opt = 1;
@@ -23,6 +39,27 @@ static bool configure_socket_fd(const int socket_fd) {
     // enable TCP_QUICKACK if available
 #ifdef TCP_QUICKACK
     setsockoptvp(socket_fd, IPPROTO_TCP, TCP_QUICKACK, &opt, sizeof(opt));
+#endif
+
+    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): upstream set no
+    // keepalive on the client->master control socket, so a silently dead
+    // master is never detected. 10s idle + 5s x 3 probes ~= 25s detection.
+    if (setsockoptvp(socket_fd, SOL_SOCKET, SO_KEEPALIVE, &opt, sizeof(opt)) < 0) [[unlikely]] {
+        LOG(ERR) << "Failed to set SO_KEEPALIVE option on server socket";
+        closesocket(socket_fd);
+        return false;
+    }
+#ifdef TCP_KEEPIDLE
+    constexpr int keepalive_idle = 10;
+    setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPIDLE, &keepalive_idle, sizeof(keepalive_idle));
+#endif
+#ifdef TCP_KEEPINTVL
+    constexpr int keepalive_intvl = 5;
+    setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPINTVL, &keepalive_intvl, sizeof(keepalive_intvl));
+#endif
+#ifdef TCP_KEEPCNT
+    constexpr int keepalive_cnt = 3;
+    setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPCNT, &keepalive_cnt, sizeof(keepalive_cnt));
 #endif
 
     // set a send timeout of 10 seconds.
@@ -345,7 +382,15 @@ tinysockets::QueuedSocket::pollNextPacketBuffer(const ccoip::packetId_t packet_i
                 return std::nullopt;
             }
             idx = 0; // reset index, as .wait() unlocks internal_state->mutex, where recv_queue can be modified again
-            internal_state->cond_var.wait(lock);
+            if (const auto timeout = queued_socket_wait_timeout(); timeout.count() > 0) {
+                if (internal_state->cond_var.wait_for(lock, timeout) == std::cv_status::timeout) {
+                    LOG(ERR) << "[QueuedSocket] Timed out after " << timeout.count()
+                             << "s waiting for a matching packet; treating connection as dead";
+                    return std::nullopt;
+                }
+            } else {
+                internal_state->cond_var.wait(lock);
+            }
             continue;
         }
         auto &packet = packet_queue[idx];
@@ -391,7 +436,15 @@ tinysockets::QueuedSocket::pollNextMatchingPacketBuffer(
                 return std::nullopt;
             }
             idx = 0; // reset index, as .wait() unlocks internal_state->mutex, where recv_queue can be modified again
-            internal_state->cond_var.wait(lock);
+            if (const auto timeout = queued_socket_wait_timeout(); timeout.count() > 0) {
+                if (internal_state->cond_var.wait_for(lock, timeout) == std::cv_status::timeout) {
+                    LOG(ERR) << "[QueuedSocket] Timed out after " << timeout.count()
+                             << "s waiting for a matching packet; treating connection as dead";
+                    return std::nullopt;
+                }
+            } else {
+                internal_state->cond_var.wait(lock);
+            }
             continue;
         }
         auto &packet = packet_queue[idx];

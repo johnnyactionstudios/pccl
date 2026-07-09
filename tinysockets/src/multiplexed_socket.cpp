@@ -32,13 +32,25 @@ static bool configure_socket_fd(const int socket_fd) {
         closesocket(socket_fd);
         return false;
     }
-    constexpr int keepalive_delay = 30;
+    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): upstream enabled
+    // keepalive with 30s idle but kernel-default probes (9 x 75s), so a
+    // blackholed p2p peer took ~12 min to be declared dead. 10s idle +
+    // 5s x 3 probes ~= 25s worst-case detection on an idle connection.
+    constexpr int keepalive_delay = 10;
 #ifdef TCP_KEEPIDLE
     if (setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPIDLE, &keepalive_delay, sizeof(keepalive_delay)) < 0) [[unlikely]] {
         LOG(ERR) << "Failed to set TCP_KEEPIDLE option on server socket";
         closesocket(socket_fd);
         return false;
     }
+#ifdef TCP_KEEPINTVL
+    constexpr int keepalive_intvl = 5;
+    setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPINTVL, &keepalive_intvl, sizeof(keepalive_intvl));
+#endif
+#ifdef TCP_KEEPCNT
+    constexpr int keepalive_cnt = 3;
+    setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPCNT, &keepalive_cnt, sizeof(keepalive_cnt));
+#endif
 #else
     if (setsockoptvp(socket_fd, IPPROTO_TCP, TCP_KEEPALIVE, &keepalive_delay, sizeof(keepalive_delay)) < 0) [[unlikely]]
     {

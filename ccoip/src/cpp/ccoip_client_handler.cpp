@@ -441,6 +441,14 @@ bool ccoip::CCoIPClientHandler::syncSharedState(ccoip_shared_state_t &shared_sta
                         << ccoip_sockaddr_to_str(response->distributor_address);
                 return false;
             }
+            // gpu-network fork (GPU-16, docs/DEVIATIONS.md): bound the reads
+            // from the distributor peer — if it dies mid-transfer without
+            // RST/FIN, a joiner otherwise blocks in shared-state sync
+            // forever. Timeout surfaces as a failed sync -> retried loop.
+            if (!req_socket.enableReceiveTimout(60)) {
+                LOG(ERR) << "Failed to sync shared state: could not set receive timeout on distributor socket";
+                return false;
+            }
             C2SPacketRequestSharedState request{};
             request.requested_keys.reserve(response->outdated_keys.size());
             for (const auto &key: response->outdated_keys) {

@@ -2,6 +2,7 @@
 #include <ccoip_types.hpp>
 
 #include <uv.h>
+#include <win_sock_bridge.h>
 #include "tinysockets.hpp"
 
 #include <iostream>
@@ -22,7 +23,13 @@ void uv_err_check(const int status) {
 
 #define UV_ERR_CHECK(status) uv_err_check(status)
 
-#define KEEP_ALIVE_SECONDS 60
+// gpu-network fork (GPU-16, docs/DEVIATIONS.md): 60s idle with
+// kernel-default probes meant the master held a barrier open ~12 min for a
+// silently dead peer; every survivor blocked inside update_topology for the
+// duration. 10s idle + 5s x 3 probes ~= 25s detection.
+#define KEEP_ALIVE_SECONDS 10
+#define KEEP_ALIVE_INTVL_SECONDS 5
+#define KEEP_ALIVE_PROBES 3
 
 namespace tinysockets {
     struct RecvBuffer {
@@ -377,6 +384,23 @@ void tinysockets::ServerSocket::onNewConnection(uv_server_stream_t *server, cons
     if (uv_accept(reinterpret_cast<uv_stream_t *>(server), reinterpret_cast<uv_stream_t *>(client)) == 0) {
         // the kernel should start probing if a connection is dead on our behalf after ~60 seconds
         uv_tcp_keepalive(client, 1, KEEP_ALIVE_SECONDS);
+        // uv_tcp_keepalive only sets the idle time; set probe interval/count
+        // on the raw fd so detection is bounded by ~25s, not kernel defaults.
+        {
+            uv_os_fd_t fd{};
+            if (uv_fileno(reinterpret_cast<uv_handle_t *>(client), &fd) == 0) {
+#ifdef TCP_KEEPINTVL
+                constexpr int keepalive_intvl = KEEP_ALIVE_INTVL_SECONDS;
+                setsockoptvp(static_cast<int>(fd), IPPROTO_TCP, TCP_KEEPINTVL, &keepalive_intvl,
+                             sizeof(keepalive_intvl));
+#endif
+#ifdef TCP_KEEPCNT
+                constexpr int keepalive_cnt = KEEP_ALIVE_PROBES;
+                setsockoptvp(static_cast<int>(fd), IPPROTO_TCP, TCP_KEEPCNT, &keepalive_cnt,
+                             sizeof(keepalive_cnt));
+#endif
+            }
+        }
 
         LOG(INFO) << "New connection accepted";
 
