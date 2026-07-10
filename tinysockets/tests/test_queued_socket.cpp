@@ -41,7 +41,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_ignore_others) {
     server_socket.addReadCallback([&](const ccoip_socket_address_t &client_addr, const std::span<std::uint8_t> &data) {
         PacketReadBuffer buffer = PacketReadBuffer::wrap(data);
         const auto packet = server_socket.receivePacket<DummyPacket>(buffer);
-        EXPECT_TRUE(packet.has_value());
+        ASSERT_TRUE(packet.has_value());
         EXPECT_EQ(packet->payload.size(), 1);
         EXPECT_EQ(packet->payload[0], 42);
 
@@ -63,7 +63,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_ignore_others) {
     auto received = client_socket.receiveMatchingPacket<DummyPacket>([](const DummyPacket &p) {
         return p.payload[0] == 42;
     });
-    EXPECT_TRUE(received.has_value());
+    ASSERT_TRUE(received.has_value());
     EXPECT_EQ(received->payload.size(), 1);
     EXPECT_EQ(received->payload[0], 42);
 
@@ -113,7 +113,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__inorder) {
     server_socket.addReadCallback([&](const ccoip_socket_address_t &client_addr, const std::span<std::uint8_t> &data) {
         PacketReadBuffer buffer = PacketReadBuffer::wrap(data);
         const auto packet = server_socket.receivePacket<DummyPacketUnique>(buffer);
-        EXPECT_TRUE(packet.has_value());
+        ASSERT_TRUE(packet.has_value());
         EXPECT_EQ(packet->size, 1);
         EXPECT_EQ(packet->payload[0], 42);
 
@@ -134,14 +134,14 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__inorder) {
     auto received = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
         return p.payload[0] == 42;
     });
-    EXPECT_TRUE(received.has_value());
+    ASSERT_TRUE(received.has_value());
     EXPECT_EQ(received->size, 1);
     EXPECT_EQ(received->payload[0], 42);
 
     auto received2 = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
         return p.payload[0] == 43;
     });
-    EXPECT_TRUE(received2.has_value());
+    ASSERT_TRUE(received2.has_value());
     EXPECT_EQ(received2->size, 1);
     EXPECT_EQ(received2->payload[0], 43);
 
@@ -161,7 +161,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__outoforder) {
     server_socket.addReadCallback([&](const ccoip_socket_address_t &client_addr, const std::span<std::uint8_t> &data) {
         PacketReadBuffer buffer = PacketReadBuffer::wrap(data);
         const auto packet = server_socket.receivePacket<DummyPacketUnique>(buffer);
-        EXPECT_TRUE(packet.has_value());
+        ASSERT_TRUE(packet.has_value());
         EXPECT_EQ(packet->size, 1);
         EXPECT_EQ(packet->payload[0], 42);
 
@@ -182,14 +182,14 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__outoforder) {
     auto received = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
         return p.payload[0] == 42;
     });
-    EXPECT_TRUE(received.has_value());
+    ASSERT_TRUE(received.has_value());
     EXPECT_EQ(received->size, 1);
     EXPECT_EQ(received->payload[0], 42);
 
     auto received2 = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
         return p.payload[0] == 43;
     });
-    EXPECT_TRUE(received2.has_value());
+    ASSERT_TRUE(received2.has_value());
     EXPECT_EQ(received2->size, 1);
     EXPECT_EQ(received2->payload[0], 43);
 
@@ -209,7 +209,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads) {
     server_socket.addReadCallback([&](const ccoip_socket_address_t &client_addr, const std::span<std::uint8_t> &data) {
         PacketReadBuffer buffer = PacketReadBuffer::wrap(data);
         const auto packet = server_socket.receivePacket<DummyPacketUnique>(buffer);
-        EXPECT_TRUE(packet.has_value());
+        ASSERT_TRUE(packet.has_value());
         EXPECT_EQ(packet->size, 1);
         EXPECT_EQ(packet->payload[0], 42);
 
@@ -239,7 +239,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads) {
         const auto received = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
             return p.payload[0] == 42;
         });
-        EXPECT_TRUE(received.has_value());
+        ASSERT_TRUE(received.has_value());
         EXPECT_EQ(received->size, 1);
         EXPECT_EQ(received->payload[0], 42);
     });
@@ -251,7 +251,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads) {
         const auto received = client_socket.receiveMatchingPacket<DummyPacketUnique>([](const DummyPacketUnique &p) {
             return p.payload[0] == 43;
         });
-        EXPECT_TRUE(received.has_value());
+        ASSERT_TRUE(received.has_value());
         EXPECT_EQ(received->size, 1);
         EXPECT_EQ(received->payload[0], 43);
     });
@@ -280,7 +280,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads__ma
     server_socket.addReadCallback([&](const ccoip_socket_address_t &client_addr, const std::span<std::uint8_t> &data) {
         PacketReadBuffer buffer = PacketReadBuffer::wrap(data);
         const auto packet = server_socket.receivePacket<DummyPacketUnique>(buffer);
-        EXPECT_TRUE(packet.has_value());
+        ASSERT_TRUE(packet.has_value());
         EXPECT_EQ(packet->size, 1);
         EXPECT_EQ(packet->payload[0], 42);
 
@@ -317,7 +317,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads__ma
                 [](const DummyPacketUnique &p) {
                     return p.payload[0] == 42;
                 });
-            EXPECT_TRUE(received.has_value());
+            ASSERT_TRUE(received.has_value());
             EXPECT_EQ(received->size, 1);
             EXPECT_EQ(received->payload[0], 42);
         }
@@ -333,7 +333,7 @@ TEST(TestQueuedSocket, test_recv_matching_packet_none_lost__multiple_threads__ma
                 [](const DummyPacketUnique &p) {
                     return p.payload[0] == 43;
                 });
-            EXPECT_TRUE(received.has_value());
+            ASSERT_TRUE(received.has_value());
             EXPECT_EQ(received->size, 1);
             EXPECT_EQ(received->payload[0], 43);
         }
@@ -466,7 +466,7 @@ TEST(TestQueuedSocket, test_minimal_interleaved_two_packets) {
                     return true;
                 }
             );
-            EXPECT_TRUE(result.has_value()) << "Failed to receive the next DummyPacket";
+            ASSERT_TRUE(result.has_value()) << "Failed to receive the next DummyPacket";
             ++received_dummy_count;
         }
     });
@@ -480,7 +480,7 @@ TEST(TestQueuedSocket, test_minimal_interleaved_two_packets) {
                     return true;
                 }
             );
-            EXPECT_TRUE(result.has_value()) << "Failed to receive the next AnotherDummyPacket";
+            ASSERT_TRUE(result.has_value()) << "Failed to receive the next AnotherDummyPacket";
             ++received_another_count;
         }
     });
@@ -601,7 +601,7 @@ TEST(TestQueuedSocket, test_interleaved_packet_types) {
                 // We'll just accept all DummyPackets we see
                 return true;
             });
-            EXPECT_TRUE(result.has_value()); // We expect them all eventually
+            ASSERT_TRUE(result.has_value()); // We expect them all eventually
             ++client_received_A;
         }
     });
@@ -613,7 +613,7 @@ TEST(TestQueuedSocket, test_interleaved_packet_types) {
                 // We'll accept all AnotherDummyPackets
                 return true;
             });
-            EXPECT_TRUE(result.has_value());
+            ASSERT_TRUE(result.has_value());
             ++client_received_B;
         }
     });
