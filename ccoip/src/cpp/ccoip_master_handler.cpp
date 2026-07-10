@@ -1337,6 +1337,21 @@ void ccoip::CCoIPMasterHandler::onClientDisconnect(const ccoip_socket_address_t 
                 << " when handling a check peers pending packet. This should never happen!";
     }
 
+    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): every consensus type is
+    // re-checked here on disconnect EXCEPT the topology-optimization votes —
+    // so a peer dying mid-vote left the surviving voters unanswered forever
+    // (the churn-at-scale wedge; recovery only happened when the fork's
+    // client-side wait timeout forced a fresh vote, ~2 x 150 s). Re-check
+    // both phases exactly like the neighbours above.
+    if (!checkTopologyOptimizationConsensus()) {
+        LOG(DEBUG) << "checkTopologyOptimizationConsensus() returned false; This likely means no clients are "
+                "waiting for topology optimization and is expected during disconnects.";
+    }
+    if (!checkTopologyOptimizationCompletionConsensus()) {
+        LOG(DEBUG) << "checkTopologyOptimizationCompletionConsensus() returned false; This likely means no "
+                "clients are waiting for topology optimization completion and is expected during disconnects.";
+    }
+
     if (!checkSyncSharedStateConsensus(client_info.peer_group)) {
         LOG(DEBUG) << "checkSyncSharedStateConsensus() returned false; This likely means no clients are waiting for "
                 "shared state sync and is expected during disconnects.";
