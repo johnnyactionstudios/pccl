@@ -1337,16 +1337,18 @@ void ccoip::CCoIPMasterHandler::onClientDisconnect(const ccoip_socket_address_t 
                 << " when handling a check peers pending packet. This should never happen!";
     }
 
-    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): every consensus type is
-    // re-checked here on disconnect EXCEPT the topology-optimization votes —
-    // so a peer dying mid-vote left the surviving voters unanswered forever
-    // (the churn-at-scale wedge; recovery only happened when the fork's
-    // client-side wait timeout forced a fresh vote, ~2 x 150 s). Re-check
-    // both phases exactly like the neighbours above.
-    if (!checkTopologyOptimizationConsensus()) {
-        LOG(DEBUG) << "checkTopologyOptimizationConsensus() returned false; This likely means no clients are "
-                "waiting for topology optimization and is expected during disconnects.";
-    }
+    // gpu-network fork (GPU-16, docs/DEVIATIONS.md): upstream re-checks every
+    // consensus type here on disconnect EXCEPT topology optimization, so a
+    // peer dying while others awaited the optimization outcome stalled the
+    // survivors (the churn-at-scale wedge). Re-check ONLY the completion
+    // consensus: it fires when the swarm is already inside the optimization
+    // phase and the departed peer was the last thing holding it open.
+    // Deliberately NOT re-checking the initiation consensus: forcing the
+    // phase transition at disconnect time races with survivors' in-flight
+    // collective retries (master then rejects their votes with
+    // "client is in the wrong state" — measured as a hard regression at
+    // N=100 under churn, gpu-network#16 round 1); initiation votes recover
+    // via the client-side wait timeout instead.
     if (!checkTopologyOptimizationCompletionConsensus()) {
         LOG(DEBUG) << "checkTopologyOptimizationCompletionConsensus() returned false; This likely means no "
                 "clients are waiting for topology optimization completion and is expected during disconnects.";
