@@ -16,16 +16,23 @@
     #include <cerrno>
     #include <cstring>
     #include <cstdio>
+    #include <cstdlib>
 #endif
 
 /**
  * Verifies that no TCP socket is bound to this port.
  * If the port is not available (i.e. a socket is already bound), the function
- * will wait (sleeping 1 second between retries) until it is.
+ * will wait (sleeping 1 second between retries) until it is, giving up after
+ * GUARD_PORT_MAX_WAIT_SECONDS with a loud failure naming the port. An
+ * unbounded wait converts any port contention (a stray container publishing
+ * a fleet port, a live agent) into an infinite test hang.
  *
  * @param port the port to check
  */
+#define GUARD_PORT_MAX_WAIT_SECONDS 60
+
 static void guard_port(int port) {
+    int waited_seconds = 0;
 #ifdef _WIN32
     // Ensure Winsock is initialized (only once).
     static bool wsa_initialized = false;
@@ -48,6 +55,15 @@ static void guard_port(int port) {
     addr.sin_port = htons(port);
 
     while (true) {
+        // Every path back to the top of this loop sleeps ~1 second first,
+        // so the iteration count approximates seconds waited.
+        if (waited_seconds++ >= GUARD_PORT_MAX_WAIT_SECONDS) {
+            fprintf(stderr,
+                    "guard_port: port %d still unavailable after %d seconds; giving up. "
+                    "Something else on this host is holding the port.\n",
+                    port, GUARD_PORT_MAX_WAIT_SECONDS);
+            exit(1);
+        }
 #ifdef _WIN32
         // Create a TCP socket.
         SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
