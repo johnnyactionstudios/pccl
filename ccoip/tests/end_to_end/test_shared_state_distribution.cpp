@@ -2306,8 +2306,22 @@ TEST(SharedStateDistribution, TestChangingPeerGroupMembershipBetweenSynchronizat
                     EXPECT_TRUE(added_client->connect());
                     client3_joined = true;
                 });
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                EXPECT_TRUE(client1->acceptNewPeers());
+                // Keep voting to accept new peers until the added client is in
+                // the world. A single vote admits it only if it has already
+                // registered with the master by the time both existing peers'
+                // votes reach consensus; otherwise the votes are consumed on
+                // an unchanged peer list and the joiner waits forever for a
+                // vote nobody casts again. The joiner needs ~24 bind() calls
+                // (three listeners bumped past the ports the first two clients
+                // hold) before it can register, so a per-bind cost of a few ms
+                // (WSL mirrored networking: ~10 ms) misses a one-shot 100 ms
+                // window deterministically (GPU-125). The world size reported
+                // with the admitting round is the race-free exit condition —
+                // same shape as establishConnections() above.
+                do {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    EXPECT_TRUE(client1->acceptNewPeers());
+                } while (client1->getLocalWorldSize() < initial_clients + 1);
                 added_client_thread.join();
             }
         }
@@ -2344,7 +2358,12 @@ TEST(SharedStateDistribution, TestChangingPeerGroupMembershipBetweenSynchronizat
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
 
             if (step == 2) {
-                EXPECT_TRUE(client2->acceptNewPeers());
+                // Same loop as client 1: vote until the added client is in the
+                // world (see the comment there).
+                do {
+                    EXPECT_TRUE(client2->acceptNewPeers());
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                } while (client2->getLocalWorldSize() < initial_clients + 1);
             }
         }
     });
